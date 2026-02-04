@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能仓库管理系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; padding: 20px; }
+        .item-card { border: 1px solid #ddd; border-radius: 10px; padding: 15px; margin: 10px; }
+        .item-img { max-width: 100px; max-height: 100px; }
+        .category-btn { margin: 5px; }
+/* 添加一些动画效果 */
+.item-card {
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+}
+
+.item-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+}
+
+/* 状态指示器 */
+.status-in { color: #198754; }
+.status-out { color: #ffc107; }
+
+/* 响应式调整 */
+@media (max-width: 768px) {
+    .item-card .row {
+        flex-direction: column;
+    }
+    .item-img {
+        margin-bottom: 10px;
+    }
+}
+
+/* 分类按钮样式 */
+.category-btn.active {
+    transform: scale(1.05);
+    font-weight: bold;
+}
+    </style>
+</head>
+<body>
+    <div class="container">
+<div class="container">
+    <!-- 消息提示 -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ 'success' if category == 'success' else 'danger' }} alert-dismissible fade show">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+    
+    <h1 class="text-center mb-4">📦 智能仓库管理系统</h1>
+    
+    <!-- 用户信息栏 -->
+{% if user %}
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <div class="d-flex justify-content-between align-items-center">
+            <div>
+                <span class="badge bg-primary">👤 {{ user.username }}</span>
+                {% if user.is_admin %}
+                <span class="badge bg-danger ms-2">管理员</span>
+                {% endif %}
+            </div>
+            <div>
+                <a href="/logout" class="btn btn-sm btn-outline-danger">
+                    退出登录
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+        <h1 class="text-center mb-4">📦 智能仓库管理系统</h1>
+        
+        <!-- 分类筛选 -->
+        <div class="mb-4">
+            <button class="btn btn-primary category-btn" data-category="all">全部物品</button>
+            <button class="btn btn-success category-btn" data-category="办公用品">办公用品</button>
+            <button class="btn btn-info category-btn" data-category="电子设备">电子设备</button>
+            <button class="btn btn-warning category-btn" data-category="工具材料">工具材料</button>
+        </div>
+<!-- 搜索功能 -->
+<div class="row mb-4">
+    <div class="col-md-8">
+        <!-- 搜索框 -->
+        <div class="input-group">
+            <input type="text" class="form-control" id="searchInput" 
+                   placeholder="搜索物品名称或备注...">
+            <button class="btn btn-outline-primary" type="button" onclick="searchItems()">
+                🔍 搜索
+            </button>
+            <button class="btn btn-outline-secondary" type="button" onclick="clearSearch()">
+                清除
+            </button>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <!-- 高级搜索按钮 -->
+        <button class="btn btn-outline-info w-100" data-bs-toggle="modal" data-bs-target="#advancedSearchModal">
+            🔎 高级搜索
+        </button>
+    </div>
+</div>
+
+<!-- 搜索结果提示 -->
+<div id="searchResult" class="mb-3" style="display: none;">
+    <div class="alert alert-info">
+        <span id="searchResultText"></span>
+        <button class="btn btn-sm btn-outline-info ms-2" onclick="clearSearch()">显示全部</button>
+    </div>
+</div>
+        <!-- 统计信息 -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card bg-primary text-white">
+            <div class="card-body">
+                <h5 class="card-title">总物品数</h5>
+                <h3 id="totalItems">0</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <h5 class="card-title">总库存量</h5>
+                <h3 id="totalQuantity">0</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card bg-info text-white">
+            <div class="card-body">
+                <h5 class="card-title">分类数</h5>
+                <h3 id="categoryCount">0</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card bg-warning text-white">
+            <div class="card-body">
+                <h5 class="card-title">操作记录</h5>
+                <h3 id="transactionCount">0</h3>
+            </div>
+        </div>
+    </div>
+</div>
+        <!-- 添加物品表单 -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h4>添加新物品</h4>
+            </div>
+            <div class="card-body">
+                <form id="addItemForm" enctype="multipart/form-data">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <input type="text" class="form-control mb-2" name="name" placeholder="物品名称" required>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="number" class="form-control mb-2" name="quantity" placeholder="数量" required>
+                        </div>
+                        <div class="col-md-3">
+                            <select class="form-select mb-2" name="category" required>
+                                <option value="">选择分类</option>
+                                <option value="办公用品">办公用品</option>
+                                <option value="电子设备">电子设备</option>
+                                <option value="工具材料">工具材料</option>
+                                <option value="其他">其他</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-primary w-100">添加</button>
+                        </div>
+                    </div>
+                    <div class="row mt-2">
+                        <div class="col-md-6">
+                            <input type="file" class="form-control" name="image" accept="image/*">
+                            <small class="text-muted">可选：上传物品图片</small>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <!-- 物品列表 -->
+        <div id="itemList">
+            <h3>物品列表</h3>
+            <div id="itemsContainer">
+                <!-- 这里会动态显示物品 -->
+                <p class="text-muted">暂无物品，请添加第一个物品</p>
+            </div>
+        </div>
+    </div>
+<!-- 入库/出库对话框 -->
+<div class="modal fade" id="quantityModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalTitle">操作</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">数量</label>
+                    <input type="number" class="form-control" id="operationAmount" value="1" min="1">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">备注（可选）</label>
+                    <input type="text" class="form-control" id="operationNote" placeholder="例如：采购入库、领用出库等">
+                </div>
+                <input type="hidden" id="currentItemId">
+                <input type="hidden" id="currentOperation">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="confirmQuantity()">确认</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 交易记录对话框 -->
+<div class="modal fade" id="transactionsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">出入库记录</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="transactionsList">
+                    <p class="text-muted">加载中...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- 高级搜索模态框 -->
+<div class="modal fade" id="advancedSearchModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">🔎 高级搜索</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="advancedSearchForm">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">物品名称</label>
+                            <input type="text" class="form-control" name="name" 
+                                   placeholder="输入物品名称（支持模糊搜索）">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">分类</label>
+                            <select class="form-select" name="category">
+                                <option value="">所有分类</option>
+                                <option value="办公用品">办公用品</option>
+                                <option value="电子设备">电子设备</option>
+                                <option value="工具材料">工具材料</option>
+                                <option value="其他">其他</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">最小库存</label>
+                            <input type="number" class="form-control" name="min_quantity" 
+                                   placeholder="最小数量" min="0">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">最大库存</label>
+                            <input type="number" class="form-control" name="max_quantity" 
+                                   placeholder="最大数量" min="0">
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">排序方式</label>
+                        <select class="form-select" name="sort_by">
+                            <option value="id DESC">最新添加</option>
+                            <option value="name ASC">名称 A-Z</option>
+                            <option value="name DESC">名称 Z-A</option>
+                            <option value="quantity DESC">库存最多</option>
+                            <option value="quantity ASC">库存最少</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3 form-check">
+                        <input type="checkbox" class="form-check-input" id="lowStock" name="low_stock">
+                        <label class="form-check-label" for="lowStock">
+                            只显示低库存物品（少于10个）
+                        </label>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="advancedSearch()">开始搜索</button>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- 添加查看交易记录按钮 -->
+<button class="btn btn-info" onclick="showTransactions()">查看所有出入库记录</button>
+    <!-- JavaScript -->
+    <script>
+        // 这里稍后添加JavaScript代码
+// 加载物品列表
+async function loadItems(category = 'all') {
+    const response = await fetch(`/api/items?category=${category}`);
+    const items = await response.json();
+    
+    const container = document.getElementById('itemsContainer');
+    if (items.length === 0) {
+        container.innerHTML = '<p class="text-muted">暂无物品</p>';
+        return;
+    }
+    
+    container.innerHTML = items.map(item => `
+        <div class="card item-card mb-3">
+            <div class="row g-0">
+                <div class="col-md-2 d-flex align-items-center justify-content-center">
+                    ${item.image_url ? 
+                        `<img src="${item.image_url}" class="item-img" alt="${item.name}">` : 
+                        `<div class="text-muted">无图片</div>`
+                    }
+                </div>
+                <div class="col-md-8">
+                    <div class="card-body">
+                        <h5 class="card-title">${item.name}</h5>
+                        <p class="card-text">
+                            <span class="badge bg-primary">${item.category}</span>
+                            <span class="ms-2">库存：<strong>${item.quantity}</strong></span>
+                        </p>
+                        <div class="btn-group">
+                            <button class="btn btn-sm btn-success" onclick="updateQuantity(${item.id}, 'in')">入库</button>
+                            <button class="btn btn-sm btn-warning" onclick="updateQuantity(${item.id}, 'out')">出库</button>
+                            <button class="btn btn-sm btn-danger" onclick="deleteItem(${item.id})">删除</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+// 添加物品
+document.getElementById('addItemForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(this);
+    
+    try {
+        const response = await fetch('/api/items', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            alert('物品添加成功！');
+            this.reset();
+            loadItems();
+        } else {
+            alert('添加失败：' + result.message);
+        }
+    } catch (error) {
+        alert('网络错误，请稍后重试');
+    }
+});
+
+// 分类筛选
+document.querySelectorAll('.category-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const category = this.getAttribute('data-category');
+        loadItems(category);
+        
+        // 更新按钮状态
+        document.querySelectorAll('.category-btn').forEach(b => {
+            b.classList.remove('active');
+        });
+        this.classList.add('active');
+    });
+});
+// 加载统计数据
+    async function loadStats() {
+        try {
+            const response = await fetch('/api/stats');
+            if (!response.ok) throw new Error('网络响应错误');
+            
+            const stats = await response.json();
+            
+            // 更新统计卡片
+            document.getElementById('totalItems').textContent = stats.total_items || 0;
+            document.getElementById('totalQuantity').textContent = stats.total_quantity || 0;
+            document.getElementById('categoryCount').textContent = stats.category_count || 0;
+            document.getElementById('transactionCount').textContent = stats.transaction_count || 0;
+            
+            // 给统计数字添加动画效果
+            animateValue('totalItems', 0, stats.total_items || 0, 500);
+            animateValue('totalQuantity', 0, stats.total_quantity || 0, 500);
+            animateValue('categoryCount', 0, stats.category_count || 0, 500);
+            animateValue('transactionCount', 0, stats.transaction_count || 0, 500);
+            
+        } catch (error) {
+            console.error('加载统计失败:', error);
+            // 显示占位符
+            ['totalItems', 'totalQuantity', 'categoryCount', 'transactionCount'].forEach(id => {
+                document.getElementById(id).textContent = '--';
+            });
+        }
+    }
+    
+    // 数字动画效果（可选）
+    function animateValue(elementId, start, end, duration) {
+        const element = document.getElementById(elementId);
+        if (!element || start === end) return;
+        
+        const range = end - start;
+        const increment = end > start ? 1 : -1;
+        const stepTime = Math.abs(Math.floor(duration / range));
+        let current = start;
+        
+        const timer = setInterval(function() {
+            current += increment;
+            element.textContent = current;
+            if (current === end) {
+                clearInterval(timer);
+            }
+        }, stepTime);
+    }
+    
+    // =============== 统计函数结束 ===============
+    
+    // 页面加载时获取物品和统计
+    document.addEventListener('DOMContentLoaded', function() {
+        loadItems();
+        loadStats();  // 这里调用统计函数
+        
+        // 初始选中"全部物品"按钮
+        document.querySelector('.category-btn[data-category="all"]').classList.add('active');
+    });
+// 入库/出库操作
+async function updateQuantity(itemId, operation) {
+    document.getElementById('currentItemId').value = itemId;
+    document.getElementById('currentOperation').value = operation;
+    document.getElementById('modalTitle').textContent = operation === 'in' ? '入库操作' : '出库操作';
+    
+    // 显示对话框（需要Bootstrap JS）
+    const modal = new bootstrap.Modal(document.getElementById('quantityModal'));
+    modal.show();
+}
+
+async function confirmQuantity() {
+    const itemId = document.getElementById('currentItemId').value;
+    const operation = document.getElementById('currentOperation').value;
+    const amount = document.getElementById('operationAmount').value;
+    const note = document.getElementById('operationNote').value;
+    
+    try {
+        const response = await fetch(`/api/items/${itemId}/quantity`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                operation: operation,
+                amount: parseInt(amount),
+                note: note
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            alert(operation === 'in' ? '入库成功！' : '出库成功！');
+            
+            // 关闭对话框
+            const modal = bootstrap.Modal.getInstance(document.getElementById('quantityModal'));
+            modal.hide();
+            
+            // 重置表单
+            document.getElementById('operationAmount').value = 1;
+            document.getElementById('operationNote').value = '';
+            
+            // 刷新列表
+            loadItems();
+        } else {
+            alert('操作失败：' + result.message);
+        }
+    } catch (error) {
+        alert('网络错误，请稍后重试');
+    }
+}
+
+// 删除物品
+async function deleteItem(itemId) {
+    if (!confirm('确定要删除这个物品吗？')) return;
+    
+    try {
+        const response = await fetch(`/api/items/${itemId}`, {
+            method: 'DELETE'
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            alert('删除成功！');
+            loadItems();
+        }
+    } catch (error) {
+        alert('删除失败');
+    }
+}
+
+// 显示交易记录
+async function showTransactions() {
+    try {
+        const response = await fetch('/api/transactions');
+        const transactions = await response.json();
+        
+        const list = document.getElementById('transactionsList');
+        
+        if (transactions.length === 0) {
+            list.innerHTML = '<p class="text-muted">暂无记录</p>';
+        } else {
+            list.innerHTML = transactions.map(t => `
+                <div class="card mb-2">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <strong>${t.item_name || '未知物品'}</strong>
+                                <span class="badge ${t.type === 'in' ? 'bg-success' : 'bg-warning'} ms-2">
+                                    ${t.type === 'in' ? '入库' : '出库'}
+                                </span>
+                            </div>
+                            <div>
+                                <span class="fw-bold">${t.type === 'in' ? '+' : '-'}${t.amount}</span>
+                            </div>
+                        </div>
+                        <div class="text-muted small">
+                            ${t.note || '无备注'} | ${new Date(t.created_at).toLocaleString()}
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        const modal = new bootstrap.Modal(document.getElementById('transactionsModal'));
+        modal.show();
+    } catch (error) {
+        alert('加载记录失败');
+    }
+}
+// 搜索功能
+async function searchItems() {
+    const keyword = document.getElementById('searchInput').value.trim();
+    
+    if (!keyword) {
+        alert('请输入搜索关键词');
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/api/search?keyword=${encodeURIComponent(keyword)}`);
+        const items = await response.json();
+        
+        displaySearchResults(items, `搜索"${keyword}"的结果 (${items.length}个)`);
+    } catch (error) {
+        console.error('搜索失败:', error);
+        alert('搜索失败，请重试');
+    }
+}
+
+// 高级搜索
+async function advancedSearch() {
+    const form = document.getElementById('advancedSearchForm');
+    const formData = new FormData(form);
+    const params = new URLSearchParams();
+    
+    for (let [key, value] of formData.entries()) {
+        if (value) params.append(key, value);
+    }
+    
+    try {
+        const response = await fetch(`/api/advanced_search?${params.toString()}`);
+        const items = await response.json();
+        
+        // 生成搜索条件描述
+        const conditions = [];
+        if (formData.get('name')) conditions.push(`名称包含"${formData.get('name')}"`);
+        if (formData.get('category')) conditions.push(`分类:"${formData.get('category')}"`);
+        if (formData.get('min_quantity')) conditions.push(`库存≥${formData.get('min_quantity')}`);
+        if (formData.get('max_quantity')) conditions.push(`库存≤${formData.get('max_quantity')}`);
+        if (formData.get('low_stock')) conditions.push('低库存物品');
+        
+        const description = conditions.length > 0 
+            ? `高级搜索: ${conditions.join(', ')} (${items.length}个)`
+            : `找到 ${items.length} 个物品`;
+        
+        displaySearchResults(items, description);
+        
+        // 关闭模态框
+        bootstrap.Modal.getInstance(document.getElementById('advancedSearchModal')).hide();
+    } catch (error) {
+        console.error('高级搜索失败:', error);
+        alert('搜索失败，请重试');
+    }
+}
+
+// 显示搜索结果
+function displaySearchResults(items, description) {
+    const container = document.getElementById('itemsContainer');
+    
+    if (items.length === 0) {
+        container.innerHTML = `
+            <div class="empty-state">
+                <h4>🔍</h4>
+                <p>没有找到相关物品</p>
+                <p class="text-muted">尝试其他搜索条件</p>
+            </div>
+        `;
+    } else {
+        // 使用你现有的物品卡片渲染代码
+        container.innerHTML = items.map(item => `
+            <div class="card item-card mb-3">
+                <div class="row g-0">
+                    <div class="col-md-2 d-flex align-items-center justify-content-center">
+                        ${item.image_url ? 
+                            `<img src="${item.image_url}" class="item-img img-thumbnail" alt="${item.name}">` : 
+                            `<div class="text-muted p-3 border rounded">无图片</div>`
+                        }
+                    </div>
+                    <div class="col-md-8">
+                        <div class="card-body">
+                            <h5 class="card-title">${item.name}</h5>
+                            <p class="card-text">
+                                <span class="badge bg-primary">${item.category}</span>
+                                <span class="ms-2">库存：<strong class="fs-4">${item.quantity}</strong></span>
+                            </p>
+                            <div class="btn-group">
+                                <button class="btn btn-sm btn-success" onclick="updateQuantity(${item.id}, 'in')">
+                                    入库
+                                </button>
+                                <button class="btn btn-sm btn-warning" onclick="updateQuantity(${item.id}, 'out')">
+                                    出库
+                                </button>
+                                <button class="btn btn-sm btn-danger" onclick="deleteItem(${item.id})">
+                                    删除
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+    
+    // 显示搜索结果提示
+    const resultDiv = document.getElementById('searchResult');
+    const resultText = document.getElementById('searchResultText');
+    resultText.textContent = description;
+    resultDiv.style.display = 'block';
+    
+    // 更新搜索按钮状态
+    document.querySelectorAll('.category-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+}
+
+// 清除搜索
+function clearSearch() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('searchResult').style.display = 'none';
+    loadItems(); // 重新加载所有物品
+    
+    // 重置分类按钮
+    document.querySelectorAll('.category-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    document.querySelector('.category-btn[data-category="all"]').classList.add('active');
+}
+
+// 实时搜索（可选）
+let searchTimer;
+document.getElementById('searchInput').addEventListener('input', function() {
+    clearTimeout(searchTimer);
+    const keyword = this.value.trim();
+    
+    if (keyword.length >= 2) { // 至少2个字符才开始搜索
+        searchTimer = setTimeout(() => {
+            searchItems();
+        }, 500); // 延迟500ms，避免频繁请求
+    } else if (keyword.length === 0) {
+        clearSearch();
+    }
+});
+
+// 按回车键搜索
+document.getElementById('searchInput').addEventListener('keypress', function(e) {
+    if (e.key === 'Enter') {
+        searchItems();
+    }
+});
+    </script>
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
